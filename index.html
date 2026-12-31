@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pengelola tugas pelajaran</title>
+<meta name="claude:search" content="Aplikasi web pengelola tugas sekolah: mencatat tugas per mata pelajaran dengan deadline dan prioritas, menampilkan sisa waktu, mengirim pengingat saat deadline dekat, menghitung jumlah dan rata-rata nilai, dan menyediakan timer Pomodoro. Mirip daftar to-do untuk pelajar. Data tersimpan di browser.">
+<meta name="theme-color" content="#1F5EFF">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Rencana: papan tulis biru tua + kuning pensil. Satu kolom di HP, kartu tugas dengan garis status di tepi kiri. */
+:root{
+  --bg:#F2F5F9; --surface:#FFFFFF; --ink:#13203A; --muted:#55657D; --line:#D9E1EC;
+  --accent:#1F5EFF; --accent-ink:#FFFFFF; --accent-soft:#E6EDFF; --pencil:#F5B700;
+  --good:#1E7B3A; --good-soft:#E3F3E8; --warn:#8F5400; --warn-soft:#FFF1D6; --bad:#B3261E; --bad-soft:#FDE7E5;
+  --font-body:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+  --r:12px; color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E1626; --surface:#16213A; --ink:#E8EEF9; --muted:#9FAEC7; --line:#2A3A5E;
+    --accent:#7FA2FF; --accent-ink:#0E1626; --accent-soft:#1F2F58; --pencil:#F5C842;
+    --good:#6FD08C; --good-soft:#17321F; --warn:#F0B85A; --warn-soft:#3A2A0E; --bad:#FF8A80; --bad-soft:#3D1B19;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E1626; --surface:#16213A; --ink:#E8EEF9; --muted:#9FAEC7; --line:#2A3A5E;
+  --accent:#7FA2FF; --accent-ink:#0E1626; --accent-soft:#1F2F58; --pencil:#F5C842;
+  --good:#6FD08C; --good-soft:#17321F; --warn:#F0B85A; --warn-soft:#3A2A0E; --bad:#FF8A80; --bad-soft:#3D1B19;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%}
+h1,h2,h3{margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1000px;margin:0 auto;padding:20px 16px 56px}
+header.top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
+header.top h1{font-size:clamp(22px,4.6vw,30px);font-weight:800;letter-spacing:-.01em;background:linear-gradient(transparent 62%,color-mix(in srgb,var(--pencil) 55%,transparent) 62%) no-repeat;display:inline;padding-right:4px}
+header.top p{margin:6px 0 0;color:var(--muted);max-width:52ch}
+.tabs{display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px;position:sticky;top:8px;z-index:5;margin-bottom:16px;box-shadow:0 2px 10px rgba(10,20,40,.06)}
+.tabs button{flex:1;border:0;background:transparent;border-radius:999px;padding:9px 6px;font-weight:600;font-size:14px;white-space:nowrap;color:var(--muted);cursor:pointer;min-height:40px}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.card h2{font-size:16px;font-weight:700;margin-bottom:10px}
+.stack{display:flex;flex-direction:column;gap:16px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:8px 14px;font-weight:600;cursor:pointer;min-height:40px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.small{min-height:34px;padding:5px 11px;font-size:13px}
+.btn.danger{color:var(--bad)}
+.muted{color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:700;background:var(--accent-soft);color:var(--accent)}
+.pill.good{background:var(--good-soft);color:var(--good)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
+input[type=text],input[type=date],input[type=time],input[type=number],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px;color:var(--ink);min-height:42px}
+textarea{resize:vertical}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sr{position:absolute;left:-9999px}
+@media (max-width:560px){.grid2,.grid3{grid-template-columns:1fr}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Pengelola tugas pelajaran</h1>
+      <p>Catat tugas, pantau deadline, dan hitung nilai. Untuk semua pelajar, dari SD sampai kuliah.</p>
+    </div>
+    <button class="btn small" id="tema" type="button" aria-label="Ganti tema terang atau gelap">Tema</button>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Menu utama">
+    <button role="tab" id="tab-tugas" aria-selected="true" aria-controls="p-tugas" type="button">Tugas</button>
+    <button role="tab" id="tab-nilai" aria-selected="false" aria-controls="p-nilai" type="button">Hitung nilai</button>
+    <button role="tab" id="tab-pomodoro" aria-selected="false" aria-controls="p-pomodoro" type="button">Pomodoro</button>
+  </nav>
+
+  <!-- ========== TUGAS ========== -->
+  <section id="p-tugas" role="tabpanel" aria-labelledby="tab-tugas" class="stack">
+    <style>
+      .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+      .tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+      .tile b{display:block;font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
+      .tile span{font-size:12.5px;color:var(--muted);font-weight:600}
+      .tile.bad b{color:var(--bad)}
+      @media (max-width:560px){.tiles{grid-template-columns:repeat(2,1fr)}}
+      .banner{display:none;border-radius:var(--r);padding:12px 14px;font-weight:600;background:var(--warn-soft);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent)}
+      .banner.on{display:block}
+      .banner.bad{background:var(--bad-soft);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,transparent)}
+      .notif .row{justify-content:space-between}
+      .notif small{display:block;margin-top:8px;color:var(--muted)}
+    </style>
+    <div class="banner" id="banner" role="status"></div>
+    <div class="tiles" id="tiles"></div>
+
+    <div class="card notif">
+      <h2>Pengingat deadline</h2>
+      <div class="row">
+        <span class="pill" id="notif-status">Notifikasi sistem: memeriksa</span>
+        <div class="row">
+          <button class="btn small primary" id="notif-aktif" type="button">Aktifkan notifikasi</button>
+          <button class="btn small" id="notif-tes" type="button">Tes pengingat</button>
+        </div>
+      </div>
+      <div style="margin-top:12px;max-width:340px">
+        <label class="f" for="mulai">Mulai mengingatkan saat sisa waktu
+          <select id="mulai">
+            <option value="1">3 hari atau kurang</option>
+            <option value="2">1 hari atau kurang</option>
+            <option value="3">1 jam atau kurang</option>
+          </select>
+        </label>
+      </div>
+      <small>Pengingat muncul di halaman, dengan bunyi dan getar di HP, selama halaman ini terbuka. Notifikasi sistem muncul jika Anda mengizinkannya dan browser mendukungnya.</small>
+    </div>
+
+    <div class="card">
+      <h2>Tambah tugas</h2>
+      <form id="form" class="stack" style="gap:12px" autocomplete="off">
+        <div class="grid2">
+          <label class="f" for="mapel">Mata pelajaran<input type="text" id="mapel" placeholder="Contoh: Matematika" required></label>
+          <label class="f" for="judul">Judul tugas<input type="text" id="judul" placeholder="Contoh: PR Bab 3" required></label>
+        </div>
+        <div class="grid3">
+          <label class="f" for="tgl">Tanggal deadline<input type="date" id="tgl" required></label>
+          <label class="f" for="jam">Jam<input type="time" id="jam" value="23:59"></label>
+          <label class="f" for="prioritas">Prioritas
+            <select id="prioritas"><option>Tinggi</option><option selected>Sedang</option><option>Rendah</option></select>
+          </label>
+        </div>
+        <div class="row" aria-label="Pilihan cepat tanggal">
+          <span class="muted" style="font-size:13px;font-weight:600">Cepat:</span>
+          <button class="btn small" type="button" data-hari="0">Hari ini</button>
+          <button class="btn small" type="button" data-hari="1">Besok</button>
+          <button class="btn small" type="button" data-hari="3">+3 hari</button>
+          <button class="btn small" type="button" data-hari="7">+1 minggu</button>
+        </div>
+        <label class="f" for="catatan">Catatan (opsional)<input type="text" id="catatan" placeholder="Contoh: halaman 45 sampai 47"></label>
+        <div class="row"><button class="btn primary" type="submit">Tambah tugas</button><span class="muted" id="form-pesan" role="status"></span></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <style>
+        .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+        .seg button{border:0;background:var(--surface);padding:7px 14px;font-weight:600;color:var(--muted);cursor:pointer;min-height:36px}
+        .seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+        .list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+        .item{display:grid;grid-template-columns:5px 1fr;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+        .item .bar{background:var(--accent)}
+        .item.late .bar{background:var(--bad)} .item.soon .bar{background:var(--pencil)} .item.done .bar{background:var(--line)}
+        .item .body{padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+        .item h3{font-size:16px;font-weight:700;overflow-wrap:anywhere}
+        .item.done h3{text-decoration:line-through;color:var(--muted)}
+        .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+        .item .note{font-size:13.5px;color:var(--muted);overflow-wrap:anywhere}
+        .empty{padding:24px 12px;text-align:center;color:var(--muted)}
+        .progress{height:8px;border-radius:99px;background:var(--bg);overflow:hidden}
+        .progress i{display:block;height:100%;background:var(--accent)}
+        .permapel{display:grid;grid-template-columns:minmax(90px,170px) 1fr 52px;gap:10px;align-items:center;font-size:13.5px;margin-top:8px}
+        .permapel span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+      </style>
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Daftar tugas</h2>
+        <div class="seg" role="group" aria-label="Filter tugas">
+          <button type="button" data-f="aktif" aria-pressed="true">Aktif</button>
+          <button type="button" data-f="selesai" aria-pressed="false">Selesai</button>
+          <button type="button" data-f="semua" aria-pressed="false">Semua</button>
+        </div>
+      </div>
+      <div class="list" id="list"></div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn small" id="csv" type="button">Salin data (CSV)</button>
+        <button class="btn small" id="contoh" type="button">Isi contoh data</button>
+        <button class="btn small danger" id="hapus-semua" type="button">Hapus semua</button>
+      </div>
+    </div>
+
+    <div class="card" id="kartu-mapel">
+      <h2>Kemajuan per mata pelajaran</h2>
+      <div id="permapel"></div>
+    </div>
+  </section>
+
+  <!-- ========== KALKULATOR NILAI ========== -->
+  <section id="p-nilai" role="tabpanel" aria-labelledby="tab-nilai" class="stack" hidden>
+    <style>
+      .rumus{font-size:17px;line-height:1.7;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;min-height:30px}
+      .big{font-size:clamp(34px,9vw,52px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+      .stat5{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+      .stat5 div{background:var(--bg);border-radius:10px;padding:10px 12px}
+      .stat5 b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+      .stat5 span{font-size:12.5px;color:var(--muted);font-weight:600}
+      @media (max-width:560px){.stat5{grid-template-columns:repeat(2,1fr)}}
+      .err{color:var(--bad);font-weight:600;min-height:22px}
+    </style>
+    <div class="card">
+      <h2>Kalkulator nilai</h2>
+      <label class="f" for="nilai">Tulis nilai 0 sampai 100, dipisah spasi atau satu per baris. Koma boleh dipakai untuk desimal, contoh 78,5.
+        <textarea id="nilai" rows="5" placeholder="85 90 78,5"></textarea>
+      </label>
+      <div class="row" style="margin-top:10px"><button class="btn small" id="nilai-bersih" type="button">Bersihkan</button><span class="err" id="nilai-err" role="status"></span></div>
+    </div>
+    <div class="card">
+      <h2>Hasil</h2>
+      <div class="rumus" id="rumus"><span class="muted">Hasil penjumlahan muncul di sini.</span></div>
+      <div class="big" id="jumlah" style="margin-top:6px"></div>
+      <div class="muted" id="jumlah-label" style="font-weight:600"></div>
+      <div class="stat5" id="stat5" hidden>
+        <div><b id="n-banyak"></b><span>Banyak nilai</span></div>
+        <div><b id="n-rata"></b><span>Rata-rata</span></div>
+        <div><b id="n-max"></b><span>Tertinggi</span></div>
+        <div><b id="n-min"></b><span>Terendah</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== POMODORO ========== -->
+  <section id="p-pomodoro" role="tabpanel" aria-labelledby="tab-pomodoro" class="stack" hidden>
+    <style>
+      .timer{font-size:clamp(56px,18vw,96px);font-weight:800;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.1;padding:12px 0}
+      .timer.run{color:var(--accent)}
+    </style>
+    <div class="card" style="text-align:center">
+      <h2>Timer Pomodoro</h2>
+      <p class="muted" style="margin:0 0 4px">Fokus belajar tanpa gangguan, lalu istirahat sebentar.</p>
+      <div class="timer" id="timer" role="timer" aria-live="off">25:00</div>
+      <div class="row" style="justify-content:center">
+        <label class="f" for="menit" style="width:140px">Menit<input type="number" id="menit" min="1" max="120" value="25" inputmode="numeric"></label>
+      </div>
+      <div class="row" style="justify-content:center;margin-top:12px">
+        <button class="btn small" type="button" data-m="25">25 menit</button>
+        <button class="btn small" type="button" data-m="15">15 menit</button>
+        <button class="btn small" type="button" data-m="5">Istirahat 5</button>
+        <button class="btn small" type="button" data-m="1">Tes 1 menit</button>
+      </div>
+      <div class="row" style="justify-content:center;margin-top:16px">
+        <button class="btn primary" id="p-mulai" type="button">Mulai</button>
+        <button class="btn" id="p-berhenti" type="button">Berhenti</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<style>
+.toasts{position:fixed;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:460px;margin-left:auto;pointer-events:none}
+.toast{pointer-events:auto;display:grid;grid-template-columns:5px 1fr auto;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(8,16,34,.25);overflow:hidden}
+.toast .bar{background:var(--pencil)} .toast.bad .bar{background:var(--bad)} .toast.good .bar{background:var(--good)} .toast.info .bar{background:var(--accent)}
+.toast .t{padding:11px 13px} .toast b{display:block;font-size:14.5px} .toast span{font-size:13.5px;color:var(--muted)}
+.toast button{border:0;background:transparent;font-size:20px;line-height:1;padding:8px 12px;cursor:pointer;color:var(--muted)}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);width:min(560px,92vw);padding:16px}
+dialog::backdrop{background:rgba(5,10,24,.55)}
+dialog textarea{height:200px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+</style>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<dialog id="dlg"><h2 style="font-size:16px;margin-bottom:8px">Data tugas (CSV)</h2>
+  <p class="muted" style="margin:0 0 8px;font-size:13.5px">Salin lalu tempel ke Excel, Google Sheets, atau Notepad.</p>
+  <textarea id="dlg-teks" readonly aria-label="Isi CSV"></textarea>
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn small" id="dlg-salin" type="button">Salin</button><button class="btn small primary" id="dlg-tutup" type="button">Tutup</button></div>
+</dialog>
+
+<script>
+(function(){
+'use strict';
+/* ---------- util ---------- */
+const $=id=>document.getElementById(id);
+const KEY={tugas:'tp.tugas.v1',lihat:'tp.lihat.v1',opt:'tp.opt.v1',tema:'tp.tema.v1'};
+function muat(k,def){try{const v=localStorage.getItem(k);return v?JSON.parse(v):def}catch(e){return def}}
+function simpan(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const lokal=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+function fmt(x){return (Math.round(x*100)/100).toFixed(2).replace(/\.?0+$/,'').replace('.',',')}
+const BULAN=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+function tglJam(s){const d=new Date(s);return d.getDate()+' '+BULAN[d.getMonth()]+' '+d.getFullYear()+', '+pad(d.getHours())+'.'+pad(d.getMinutes())}
+
+/* ---------- state ---------- */
+let tugas=muat(KEY.tugas,[]);
+let opt=Object.assign({mulai:'1',seen:{}},muat(KEY.opt,{}));
+let filter=muat(KEY.lihat,'aktif');
+const simpanTugas=()=>simpan(KEY.tugas,tugas);
+const simpanOpt=()=>simpan(KEY.opt,opt);
+
+/* ---------- waktu & level pengingat ---------- */
+const PRIO={Tinggi:1,Sedang:2,Rendah:3};
+function sisaMs(t){return new Date(t.deadline)-Date.now()}
+function selisihHari(t){const d=new Date(t.deadline),n=new Date();return Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(n.getFullYear(),n.getMonth(),n.getDate()))/864e5)}
+function level(t){const r=sisaMs(t);if(r<0)return 4;if(r<=36e5)return 3;if(r<=864e5)return 2;if(r<=2592e5)return 1;return 0}
+function labelSisa(t){
+  const r=sisaMs(t),n=selisihHari(t),jam=pad(new Date(t.deadline).getHours())+'.'+pad(new Date(t.deadline).getMinutes());
+  if(r<0)return n<0?'TERLAMBAT '+(-n)+' hari':'TERLAMBAT (hari ini)';
+  if(r<=36e5)return Math.max(1,Math.round(r/6e4))+' menit lagi';
+  if(n===0)return 'HARI INI, jam '+jam;
+  if(n===1)return 'Besok, jam '+jam;
+  return n+' hari lagi';
+}
+function nada(t){if(t.selesai)return 'done';const l=level(t);return l===4?'late':(l>=1?'soon':'')}
+
+/* ---------- suara, getar, notifikasi ---------- */
+let audio=null;
+function bunyi(){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();
+  [0,.22].forEach((d,i)=>{const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=i?1046:784;o.type='sine';o.connect(g);g.connect(audio.destination);
+  const t=audio.currentTime+d;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.25,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.2);o.start(t);o.stop(t+.22)})}catch(e){}}
+function getar(){try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
+let swReg=null;
+function notifSistem(judul,isi,tag){
+  if(!('Notification' in window)||Notification.permission!=='granted')return false;
+  const opsi={body:isi,tag:tag||undefined,icon:'icon-192.png',badge:'icon-192.png',vibrate:[200,100,200]};
+  /* Android Chrome hanya mengizinkan notifikasi lewat service worker; komputer boleh keduanya. */
+  if(swReg){try{swReg.showNotification(judul,opsi);return true}catch(e){}}
+  try{new Notification(judul,opsi);return true}catch(e){}
+  return false;
+}
+function siapkanSW(){
+  if(!('serviceWorker' in navigator)||!/^https?:$/.test(location.protocol))return Promise.resolve();
+  const tunggu=new Promise(r=>setTimeout(r,2000));
+  const daftar=navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(r=>{swReg=r}).catch(()=>{});
+  return Promise.race([daftar,tunggu]);
+}
+function statusNotif(){
+  const el=$('notif-status'),tb=$('notif-aktif');
+  let teks,kelas='pill';
+  if(!('Notification' in window)){teks='Notifikasi sistem: tidak tersedia di browser ini';kelas+=' warn';tb.hidden=true}
+  else if(Notification.permission==='granted'){teks='Notifikasi sistem: aktif';kelas+=' good';tb.hidden=true}
+  else if(Notification.permission==='denied'){teks='Notifikasi sistem: diblokir di pengaturan browser';kelas+=' bad';tb.hidden=true}
+  else{teks='Notifikasi sistem: belum aktif';kelas+=' warn';tb.hidden=false}
+  el.textContent=teks;el.className=kelas;
+}
+async function aktifkanNotif(){
+  if(!('Notification' in window)){toast('info','Notifikasi sistem tidak tersedia','Pengingat tetap muncul di halaman ini.');return}
+  try{await Notification.requestPermission()}catch(e){}
+  statusNotif();
+  if(Notification.permission==='granted'){toast('good','Notifikasi aktif','Anda akan diingatkan saat deadline mendekat.');notifSistem('Notifikasi aktif','Pengelola tugas pelajaran siap mengingatkan Anda.')}
+  else toast('info','Notifikasi belum aktif','Pengingat tetap muncul di halaman ini. Izinkan notifikasi di pengaturan browser jika ingin notifikasi sistem.');
+}
+const judulAsli=document.title;let kedip=null;
+function kedipJudul(){if(!document.hidden||kedip)return;let on=false;kedip=setInterval(()=>{on=!on;document.title=on?'(!) Deadline dekat':judulAsli},1000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){clearInterval(kedip);kedip=null;document.title=judulAsli;cek()}});
+
+function toast(jenis,judul,isi,tetap){
+  const box=$('toasts');while(box.children.length>=3)box.firstChild.remove();
+  const d=document.createElement('div');d.className='toast '+jenis;
+  d.innerHTML='<div class="bar"></div><div class="t"><b>'+esc(judul)+'</b><span>'+esc(isi||'')+'</span></div><button type="button" aria-label="Tutup pesan">×</button>';
+  d.querySelector('button').onclick=()=>d.remove();
+  box.appendChild(d);setTimeout(()=>d.remove(),tetap?14000:7000);
+}
+
+const TEKS={1:'Deadline tinggal 3 hari atau kurang.',2:'Deadline dalam 24 jam.',3:'Deadline kurang dari 1 jam lagi!',4:'Deadline sudah lewat.'};
+function kirim(daftar){
+  if(!daftar.length)return;
+  bunyi();getar();kedipJudul();
+  if(daftar.length>3){
+    toast('bad','Ada '+daftar.length+' tugas mendekati deadline','Lihat daftar tugas di bawah.',true);
+    notifSistem('Ada '+daftar.length+' tugas mendekati deadline','Buka Pengelola tugas pelajaran untuk melihatnya.','ringkas');
+    return;
+  }
+  daftar.forEach(([t,l])=>{
+    const isi=t.mapel+': '+TEKS[l]+' ('+labelSisa(t)+')';
+    toast(l>=3?'bad':'', 'Deadline dekat: '+t.judul, isi, true);
+    notifSistem('Deadline dekat: '+t.judul,isi,t.id);
+  });
+}
+function cek(){
+  const min=+opt.mulai,baru=[];let ubah=false;
+  for(const t of tugas){
+    if(t.selesai)continue;
+    const l=level(t),terakhir=opt.seen[t.id]||0;
+    if(l>terakhir){opt.seen[t.id]=l;ubah=true;if(l>=min)baru.push([t,l])}
+  }
+  if(ubah)simpanOpt();
+  kirim(baru);
+  gambar();
+}
+
+/* ---------- gambar tampilan tugas ---------- */
+function urut(a,b){return (a.selesai-b.selesai)||(new Date(a.deadline)-new Date(b.deadline))||((PRIO[a.prioritas]||2)-(PRIO[b.prioritas]||2))}
+function gambar(){
+  const aktif=tugas.filter(t=>!t.selesai);
+  const total=tugas.length,sel=total-aktif.length,telat=aktif.filter(t=>sisaMs(t)<0).length;
+  const tepat=tugas.filter(t=>t.selesai&&t.diselesaikan&&new Date(t.diselesaikan)<=new Date(t.deadline)).length;
+  const persen=total?Math.round(100*sel/total):0;
+  $('tiles').innerHTML='<div class="tile"><b>'+total+'</b><span>Total tugas</span></div>'
+    +'<div class="tile"><b>'+aktif.length+'</b><span>Masih aktif</span></div>'
+    +'<div class="tile"><b>'+persen+'%</b><span>Selesai ('+sel+', tepat waktu '+tepat+')</span></div>'
+    +'<div class="tile'+(telat?' bad':'')+'"><b>'+telat+'</b><span>Terlambat</span></div>';
+  const mendesak=aktif.filter(t=>level(t)>=1);
+  const b=$('banner');
+  if(mendesak.length){b.className='banner on'+(telat?' bad':'');b.textContent=mendesak.length+' tugas mendesak (3 hari atau kurang, atau sudah terlambat). Kerjakan yang paling atas dulu.'}
+  else{b.className='banner';b.textContent=''}
+
+  document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.f===filter)));
+  const tampil=tugas.filter(t=>filter==='semua'||(filter==='aktif'?!t.selesai:t.selesai)).sort(urut);
+  $('list').innerHTML=tampil.length?tampil.map(t=>{
+    const n=nada(t),pk=t.prioritas==='Tinggi'?'bad':(t.prioritas==='Sedang'?'warn':'');
+    const st=t.selesai?'<span class="pill good">Selesai</span>':'<span class="pill'+(n==='late'?' bad':(n==='soon'?' warn':''))+'">'+esc(labelSisa(t))+'</span>';
+    return '<article class="item '+n+'" data-id="'+t.id+'"><div class="bar"></div><div class="body">'
+      +'<h3>'+esc(t.judul)+'</h3>'
+      +'<div class="meta"><b style="color:var(--ink)">'+esc(t.mapel)+'</b><span class="pill '+pk+'">'+esc(t.prioritas)+'</span><span>'+esc(tglJam(t.deadline))+'</span>'+st+'</div>'
+      +(t.catatan?'<div class="note">'+esc(t.catatan)+'</div>':'')
+      +'<div class="row" style="margin-top:4px">'+(t.selesai?'':'<button class="btn small primary" data-aksi="selesai" type="button">Tandai selesai</button>')
+      +'<button class="btn small danger" data-aksi="hapus" type="button">Hapus</button></div>'
+      +'</div></article>';
+  }).join(''):'<div class="empty">'+(total?'Tidak ada tugas di filter ini.':'Belum ada tugas. Tambahkan di atas, atau klik "Isi contoh data" untuk mencoba.')+'</div>';
+
+  const per={};tugas.forEach(t=>{const m=per[t.mapel]=per[t.mapel]||{n:0,s:0};m.n++;if(t.selesai)m.s++});
+  const kunci=Object.keys(per).sort((a,b)=>per[b].n-per[a].n);
+  $('kartu-mapel').hidden=!kunci.length;
+  $('permapel').innerHTML=kunci.map(k=>'<div class="permapel"><span>'+esc(k)+'</span><div class="progress"><i style="width:'+(100*per[k].s/per[k].n)+'%"></i></div><span>'+per[k].s+'/'+per[k].n+'</span></div>').join('');
+}
+
+/* ---------- aksi tugas ---------- */
+$('list').addEventListener('click',e=>{
+  const bt=e.target.closest('button[data-aksi]');if(!bt)return;
+  const id=bt.closest('.item').dataset.id,t=tugas.find(x=>x.id===id);if(!t)return;
+  if(bt.dataset.aksi==='selesai'){t.selesai=true;t.diselesaikan=new Date().toISOString();delete opt.seen[id];simpanOpt();simpanTugas();toast('good','Tugas selesai','Kerja bagus! '+t.judul)}
+  else{
+    if(!bt.dataset.yakin){bt.dataset.yakin='1';bt.textContent='Yakin hapus?';setTimeout(()=>{if(bt.isConnected){delete bt.dataset.yakin;bt.textContent='Hapus'}},3000);return}
+    tugas=tugas.filter(x=>x.id!==id);delete opt.seen[id];simpanOpt();simpanTugas();
+  }
+  gambar();
+});
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{filter=b.dataset.f;simpan(KEY.lihat,filter);gambar()}));
+document.querySelectorAll('[data-hari]').forEach(b=>b.addEventListener('click',()=>{const d=new Date();d.setDate(d.getDate()+(+b.dataset.hari));$('tgl').value=lokal(d).slice(0,10)}));
+$('form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const mapel=$('mapel').value.trim(),judul=$('judul').value.trim(),tgl=$('tgl').value,jam=$('jam').value||'23:59';
+  const pesan=$('form-pesan');
+  if(!mapel||!judul){pesan.textContent='Isi mata pelajaran dan judul tugas.';return}
+  if(!tgl){pesan.textContent='Pilih tanggal deadline, atau klik tombol cepat.';return}
+  tugas.push({id:uid(),mapel,judul,deadline:tgl+'T'+jam,prioritas:$('prioritas').value,catatan:$('catatan').value.trim(),selesai:false,dibuat:new Date().toISOString(),diselesaikan:null});
+  simpanTugas();pesan.textContent='Tugas ditambahkan.';setTimeout(()=>{pesan.textContent=''},2500);
+  ['mapel','judul','catatan'].forEach(i=>{$(i).value=''});$('mapel').focus();
+  cek();
+});
+$('contoh').addEventListener('click',()=>{
+  const now=Date.now(),mk=(mapel,judul,menit,prioritas,catatan)=>({id:uid(),mapel,judul,deadline:lokal(new Date(now+menit*6e4)),prioritas,catatan,selesai:false,dibuat:new Date().toISOString(),diselesaikan:null});
+  const done=mk('Seni Budaya','Gambar poster lingkungan',3*1440,'Rendah','');done.selesai=true;done.diselesaikan=new Date().toISOString();
+  tugas.push(mk('Matematika','PR Bab 3: persamaan linear',-26*60,'Tinggi','Halaman 45 sampai 47'),mk('IPA','Laporan percobaan magnet',50,'Tinggi','Bawa foto hasil percobaan'),
+    mk('Bahasa Indonesia','Menulis teks narasi',2*1440+30,'Sedang',''),mk('Bahasa Inggris','Hafalan kosakata unit 4',6*1440,'Rendah',''),done);
+  simpanTugas();toast('info','Contoh data ditambahkan','Tugas yang mendekati deadline langsung memicu pengingat.');cek();
+});
+$('hapus-semua').addEventListener('click',e=>{
+  const b=e.currentTarget;
+  if(!b.dataset.yakin){b.dataset.yakin='1';b.textContent='Yakin hapus semua?';setTimeout(()=>{delete b.dataset.yakin;b.textContent='Hapus semua'},3000);return}
+  tugas=[];opt.seen={};simpanTugas();simpanOpt();delete b.dataset.yakin;b.textContent='Hapus semua';gambar();
+});
+function csv(){
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const kol=['mapel','judul','deadline','prioritas','catatan','selesai','dibuat','diselesaikan'];
+  return [kol.join(',')].concat(tugas.slice().sort(urut).map(t=>kol.map(k=>q(k==='selesai'?(t.selesai?'ya':'tidak'):t[k])).join(','))).join('\n');
+}
+$('csv').addEventListener('click',()=>{$('dlg-teks').value=csv();try{$('dlg').showModal()}catch(e){$('dlg').setAttribute('open','')}});
+$('dlg-tutup').addEventListener('click',()=>{try{$('dlg').close()}catch(e){$('dlg').removeAttribute('open')}});
+$('dlg-salin').addEventListener('click',async()=>{
+  const ta=$('dlg-teks');ta.select();
+  try{await navigator.clipboard.writeText(ta.value);toast('good','Tersalin','Tempel ke Excel atau Google Sheets.')}
+  catch(e){try{document.execCommand('copy');toast('good','Tersalin','Tempel ke Excel atau Google Sheets.')}catch(x){toast('info','Salin manual','Teks sudah terpilih, tekan Ctrl+C.')}}
+});
+
+/* ---------- notifikasi: kontrol ---------- */
+$('mulai').value=String(opt.mulai);
+$('mulai').addEventListener('change',()=>{opt.mulai=$('mulai').value;opt.seen={};simpanOpt();cek()});
+$('notif-aktif').addEventListener('click',aktifkanNotif);
+$('notif-tes').addEventListener('click',()=>{
+  bunyi();getar();
+  toast('bad','Deadline dekat: contoh tugas','Matematika: Deadline kurang dari 1 jam lagi!',false);
+  const ok=notifSistem('Deadline dekat: contoh tugas','Matematika: Deadline kurang dari 1 jam lagi!','tes');
+  if(!ok)toast('info','Notifikasi sistem belum aktif','Yang muncul di sini adalah pengingat di halaman.');
+});
+
+/* ---------- kalkulator nilai ---------- */
+function hitungNilai(){
+  const teks=$('nilai').value,err=$('nilai-err');
+  const tok=teks.replace(/;/g,' ').split(/\s+/).filter(Boolean);
+  const ada=!!tok.length;
+  $('stat5').hidden=true;$('jumlah').textContent='';$('jumlah-label').textContent='';
+  if(!ada){err.textContent='';$('rumus').innerHTML='<span class="muted">Hasil penjumlahan muncul di sini.</span>';return}
+  const n=[];
+  for(const t of tok){
+    const v=Number(t.replace(',','.'));
+    if(t===''||!isFinite(v)||!/^-?\d+([.,]\d+)?$/.test(t)){err.textContent="'"+t+"' bukan angka.";return}
+    if(v<0||v>100){err.textContent='Nilai '+t+' di luar rentang 0 sampai 100.';return}
+    n.push(v);
+  }
+  err.textContent='';
+  const jumlah=Math.round(n.reduce((a,b)=>a+b,0)*100)/100;
+  $('rumus').textContent=n.map(fmt).join(' + ')+' = '+fmt(jumlah);
+  $('jumlah').textContent=fmt(jumlah);$('jumlah-label').textContent='Jumlah nilai';
+  $('n-banyak').textContent=n.length;$('n-rata').textContent=fmt(jumlah/n.length);
+  $('n-max').textContent=fmt(Math.max(...n));$('n-min').textContent=fmt(Math.min(...n));$('stat5').hidden=false;
+}
+$('nilai').addEventListener('input',hitungNilai);
+$('nilai-bersih').addEventListener('click',()=>{$('nilai').value='';hitungNilai();$('nilai').focus()});
+
+/* ---------- pomodoro ---------- */
+let akhir=0,jalan=null,sisaLayar=25*60;
+const tampilTimer=s=>{$('timer').textContent=pad(Math.floor(s/60))+':'+pad(s%60)};
+function hentiPomodoro(){clearInterval(jalan);jalan=null;$('timer').classList.remove('run')}
+function mulaiPomodoro(){
+  const m=parseInt($('menit').value,10);
+  if(!(m>=1&&m<=120)){toast('info','Durasi tidak valid','Isi 1 sampai 120 menit.');return}
+  hentiPomodoro();bunyi();akhir=Date.now()+m*60000;$('timer').classList.add('run');tampilTimer(m*60);
+  jalan=setInterval(()=>{
+    const s=Math.max(0,Math.ceil((akhir-Date.now())/1000));tampilTimer(s);
+    if(s<=0){hentiPomodoro();bunyi();getar();kedipJudul();toast('good','Waktu fokus selesai','Istirahat sebentar, lalu lanjut.',true);notifSistem('Pomodoro selesai','Waktunya istirahat sebentar.','pomodoro')}
+  },250);
+}
+$('p-mulai').addEventListener('click',mulaiPomodoro);
+$('p-berhenti').addEventListener('click',()=>{hentiPomodoro();const m=parseInt($('menit').value,10)||25;tampilTimer(m*60)});
+document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>{$('menit').value=b.dataset.m;hentiPomodoro();tampilTimer(+b.dataset.m*60)}));
+$('menit').addEventListener('input',()=>{if(!jalan){const m=parseInt($('menit').value,10);if(m>=1&&m<=120)tampilTimer(m*60)}});
+
+/* ---------- tab & tema ---------- */
+const TABS=['tugas','nilai','pomodoro'];
+function bukaTab(nama){
+  TABS.forEach(n=>{const aktif=n===nama;$('p-'+n).hidden=!aktif;$('tab-'+n).setAttribute('aria-selected',String(aktif))});
+}
+TABS.forEach(n=>$('tab-'+n).addEventListener('click',()=>bukaTab(n)));
+function terapkanTema(t){if(t)document.documentElement.setAttribute('data-theme',t);else document.documentElement.removeAttribute('data-theme')}
+terapkanTema(muat(KEY.tema,null));
+$('tema').addEventListener('click',()=>{
+  const sekarang=document.documentElement.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+  const baru=sekarang==='dark'?'light':'dark';terapkanTema(baru);simpan(KEY.tema,baru);
+});
+document.addEventListener('pointerdown',()=>{try{audio=audio||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}},{once:true});
+
+/* ---------- mulai ---------- */
+if(!$('tgl').value){const d=new Date();d.setDate(d.getDate()+3);$('tgl').value=lokal(d).slice(0,10)}
+statusNotif();gambar();
+siapkanSW().then(()=>{cek();setInterval(cek,30000)});
+window.__tp={hitungNilai,level,labelSisa,fmt,get tugas(){return tugas}};
+})();
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
