@@ -3,7 +3,7 @@
 Aplikasi web untuk mencatat tugas sekolah atau kuliah, memantau deadline, dan menghitung nilai.
 Dibuat untuk semua pelajar (SD, SMP, SMA/SMK, dan mahasiswa). Berjalan di browser HP maupun komputer, tanpa login dan tanpa server.
 
-**Alamat web:** _isi dengan alamat GitHub Pages Anda, contoh `https://github.com/Zakapraburiau/projek/tree/main/web%20projek`_
+**Alamat web:**`https://github.com/Zakapraburiau/projek/tree/main/web%20projek`_
 
 ## Fitur
 
